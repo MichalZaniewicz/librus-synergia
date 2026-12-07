@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.35
 
 ### Fixed
 - **Message attachments with a single-use-key link download.** Wiadomości
