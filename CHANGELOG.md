@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Message attachments that take a few seconds to prepare download again.**
+  A `sandbox.librus.pl/GetFile/...` link's `/get` was asked five times, 2 s
+  apart, and gave up with "wasn't ready to download" on files Librus's own
+  page delivers in 6-7 s - Librus warns that asking again and again only
+  slows the preparation down. `/get` is now asked again 5 s, then 10 s later;
+  a redirect (or page) with a `singleUseKey` continues in the `CSCheckKey`
+  flow instead of being asked again; the error names the last answer. Applies
+  to school documents and homework files with a `GetFile` link too.
+  (Thanks @Flower7C3 for reporting)
+
 ## 0.3.33
 
 ### Added

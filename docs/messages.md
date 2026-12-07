@@ -136,9 +136,19 @@ without opening the message:
    `{"data": {"status": "ok", "downloadLink": "https://sandbox.librus.pl/GetFile/<key>"}}`.
 2. `GET <downloadLink>` → an HTML waiting page.
 3. `GET <downloadLink>/get` (send `Referer: <downloadLink>`) → the file
-   itself, with `Content-Disposition: attachment; filename="..."`. Third-party
-   code retries while this still answers `text/html`; the tested PDF came on
-   the first try.
+   itself, with `Content-Disposition: attachment; filename="..."`. The tested
+   PDF came on the first try.
+
+✅ The waiting page (step 2, checked 2026-12-07) does nothing but send the
+browser to `<downloadLink>/get` once, on load. Its text asks to wait at least
+5 seconds and warns that asking again and again only slows the preparation
+down. A user reported (2026-12-07) that five `/get` requests 2 s apart never
+got a file the browser got in 6-7 s, so the library now asks `/get` again
+only 5 s, then 10 s later, and follows a redirect to a
+`CSTryToDownload&singleUseKey=...` link into the `CSCheckKey` flow (as for
+homework files). ❓ What `/get` answers while the file isn't ready (a
+redirect to such a link, or something else) hasn't been seen yet; the error
+names the last answer.
 
 The attachment ids still come from the single-message response, so getting
 them for an **unread** message would mark it read. `Librus.download_attachment`

@@ -1315,23 +1315,78 @@ class LibrusApiClient:
     async def _async_fetch_sandbox_file(
         self, link: str, fallback_name: str, *, max_wait_attempts: int
     ) -> AttachmentFileData:
-        """A `sandbox.librus.pl/GetFile/...` link is an HTML waiting page;
-        `<link>/get` returns the file once it's ready."""
+        """A `sandbox.librus.pl/GetFile/...` link is an HTML page that sends
+        the browser on to `<link>/get` once, and `/get` answers with the
+        file. Librus's page asks to wait at least 5 s and warns that asking
+        again and again only slows the preparation down. Found by a user
+        (2026-12-07): five `/get` requests 2 s apart never got the file
+        while a browser got it in 6-7 s - so `/get` is asked again only
+        5 s, then 10 s later (`_getfile_poll_delay`). A redirect (or a page)
+        carrying a `singleUseKey` goes on into the `CSCheckKey` flow; what
+        came back instead of the file is named in the error and logged."""
         headers = {"User-Agent": USER_AGENT, "Referer": link}
+        get_url = f"{link}/get"
+        last_answer = "nothing"
         try:
             async with self._session.get(link, headers=headers) as response:
                 await response.read()
             for attempt in range(max_wait_attempts):
-                async with self._session.get(f"{link}/get", headers=headers) as response:
+                async with self._session.get(
+                    get_url, headers=headers, allow_redirects=False
+                ) as response:
+                    status = response.status
                     content_type = response.headers.get("Content-Type", "")
+                    location = response.headers.get("Location")
                     body = await response.read()
-                    if response.status == 200 and "text/html" not in content_type:
+                    if status == 200 and "text/html" not in content_type:
                         return _file_data(response, body, fallback_name)
+                key_link = self._single_use_key_link(get_url, location, body)
+                if key_link is not None:
+                    return await self._async_fetch_single_use_key_link(
+                        key_link, fallback_name, max_wait_attempts=max(max_wait_attempts, 15)
+                    )
+                last_answer = f"HTTP {status} ({content_type or 'no type'})" + (
+                    f", redirect to {location[:120]}" if location else ""
+                )
+                _LOGGER.debug("%s not ready yet: %s", fallback_name, last_answer)
                 if attempt + 1 < max_wait_attempts:
-                    await asyncio.sleep(2)
+                    await asyncio.sleep(_getfile_poll_delay(attempt))
         except _NETWORK_ERRORS as err:
             raise _connection_error(err, fallback_name) from err
-        raise LibrusUnexpectedResponseError(f"{fallback_name} wasn't ready to download")
+        raise LibrusUnexpectedResponseError(
+            f"{fallback_name} wasn't ready to download (last answer: {last_answer})"
+        )
+
+    @staticmethod
+    def _single_use_key_link(url: str, location: str | None, body: bytes) -> str | None:
+        """The sandbox's `CSTryToDownload` link when `/get` sent us on to
+        one (a redirect, or a page naming the key), else None. Only an
+        https sandbox.librus.pl redirect counts; a key found in a page is
+        put into Librus's own sandbox URL."""
+        if location:
+            target = _join_link(url, location)
+            if (
+                target is not None
+                and _link_scheme_and_host(target) == ("https", SANDBOX_DOMAIN)
+                and _SINGLE_USE_KEY_RE.search(target)
+            ):
+                return target
+            return None
+        found = _SINGLE_USE_KEY_RE.search(body.decode("utf-8", errors="replace"))
+        if found is None:
+            return None
+        return f"{SANDBOX_URL}?action=CSTryToDownload&singleUseKey={found.group(1)}"
+
+    async def _async_fetch_single_use_key_link(
+        self, link: str, fallback_name: str, *, max_wait_attempts: int
+    ) -> AttachmentFileData:
+        """`_async_fetch_single_use_key_file` for a link already in hand
+        (no fresh key can be asked for, so a failed key is final)."""
+        key = _SINGLE_USE_KEY_RE.search(link)
+        assert key is not None
+        return await self._async_fetch_single_use_key_file(
+            link, key.group(1), fallback_name, max_wait_attempts=max_wait_attempts
+        )
 
     async def _async_fetch_single_use_key_file(
         self, link: str, key: str, fallback_name: str, *, max_wait_attempts: int
@@ -1397,6 +1452,13 @@ class _SandboxKeyFailedError(LibrusUnexpectedResponseError):
 
 # Fresh download keys tried for one homework file.
 _SANDBOX_KEY_ROUNDS = 3
+
+
+def _getfile_poll_delay(attempt: int) -> int:
+    """Seconds before asking a `GetFile/.../get` link again: 5 s first (what
+    Librus's own page asks for), then 10 s - asking more often only slows
+    the sandbox down."""
+    return 5 if attempt == 0 else 10
 
 
 def _sandbox_poll_delay(attempt: int) -> int:

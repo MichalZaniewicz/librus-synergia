@@ -350,6 +350,87 @@ async def test_download_message_attachment() -> None:
             assert file.content == b"%PDF-1.4 test"
 
 
+async def test_download_message_attachment_get_redirects_to_a_single_use_key(monkeypatch) -> None:
+    """`/get` can send us on to the CSTryToDownload flow: followed into
+    CSCheckKey instead of asking `/get` again (which made a new key and
+    started the preparation over - issue #25)."""
+    monkeypatch.setattr("librus_synergia.client.asyncio.sleep", _no_sleep)
+    link = "https://sandbox.librus.pl/GetFile/MSGKEY"
+    location = f"{SANDBOX_URL}?action=CSTryToDownload&singleUseKey=w9_456_def"
+    async with aiohttp.ClientSession() as session:
+        with MockedSession(session) as mocked:
+            mocked.get(
+                f"{MESSAGES_BASE_URL}/attachments/56/messages/99",
+                json_data={"data": {"status": "ok", "downloadLink": link}},
+            )
+            mocked.get(link, text_data="<html>wait</html>", headers={"Content-Type": "text/html"})
+            mocked.get(f"{link}/get", status=302, headers={"Location": location})
+            mocked.get(location, text_data="<html>loading</html>")
+            mocked.post_sequence(
+                SANDBOX_URL,
+                {"json_data": {"status": "not_downloaded_yet"}},
+                {"json_data": {"status": "ready"}},
+            )
+            mocked.get(SANDBOX_URL, body=b"%PDF", headers={"Content-Type": "application/pdf"})
+            client = LibrusApiClient(session, "1234567u")
+
+            file = await client.async_download_message_attachment("56", "99")
+
+            assert file.content == b"%PDF"
+            assert mocked.get_calls[f"{link}/get"] == 1
+            assert mocked.kwargs[f"{link}/get"]["allow_redirects"] is False
+            assert mocked.post_calls[SANDBOX_URL] == 2
+
+
+async def test_download_message_attachment_waits_between_get_requests(monkeypatch) -> None:
+    """Not ready on the first `/get`: asked again 5 s later, not 2 s."""
+    slept: list[float] = []
+
+    async def record_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr("librus_synergia.client.asyncio.sleep", record_sleep)
+    link = "https://sandbox.librus.pl/GetFile/SLOW"
+    async with aiohttp.ClientSession() as session:
+        with MockedSession(session) as mocked:
+            mocked.get(
+                f"{MESSAGES_BASE_URL}/attachments/57/messages/99",
+                json_data={"data": {"status": "ok", "downloadLink": link}},
+            )
+            mocked.get(link, text_data="<html>wait</html>", headers={"Content-Type": "text/html"})
+            mocked.get_sequence(
+                f"{link}/get",
+                {"text_data": "<html>wait</html>", "headers": {"Content-Type": "text/html"}},
+                {"body": b"\xff\xd8\xff", "headers": {"Content-Type": "image/jpeg"}},
+            )
+            client = LibrusApiClient(session, "1234567u")
+
+            file = await client.async_download_message_attachment("57", "99")
+
+            assert file.content == b"\xff\xd8\xff"
+            assert mocked.get_calls[f"{link}/get"] == 2
+            assert slept == [5]
+
+
+async def test_download_message_attachment_never_ready_names_the_last_answer(monkeypatch) -> None:
+    monkeypatch.setattr("librus_synergia.client.asyncio.sleep", _no_sleep)
+    link = "https://sandbox.librus.pl/GetFile/NEVER"
+    async with aiohttp.ClientSession() as session:
+        with MockedSession(session) as mocked:
+            mocked.get(
+                f"{MESSAGES_BASE_URL}/attachments/58/messages/99",
+                json_data={"data": {"status": "ok", "downloadLink": link}},
+            )
+            mocked.get(link, text_data="<html>wait</html>", headers={"Content-Type": "text/html"})
+            mocked.get(f"{link}/get", status=404)
+            client = LibrusApiClient(session, "1234567u")
+
+            with pytest.raises(LibrusUnexpectedResponseError, match=r"last answer: HTTP 404"):
+                await client.async_download_message_attachment("58", "99")
+
+            assert mocked.get_calls[f"{link}/get"] == 5
+
+
 async def test_download_homework_attachment_getfile_link() -> None:
     link = "https://sandbox.librus.pl/GetFile/HWKEY"
     async with aiohttp.ClientSession() as session:
