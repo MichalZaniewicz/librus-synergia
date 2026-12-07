@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.34
 
 ### Fixed
 - **Message attachments that take a few seconds to prepare download again.**
