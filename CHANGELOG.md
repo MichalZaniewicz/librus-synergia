@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Message attachments with a single-use-key link download.** Wiadomości
+  can hand out a
+  `sandbox.librus.pl/index.php?action=CSTryToDownload&singleUseKey=...` link
+  instead of a `GetFile/...` one (reported by a user, 2026-12-07). The library
+  appended `/get` to it and never got the file ("wasn't ready to download",
+  last answer an HTML page). Such a link now goes straight into the
+  `CSCheckKey` flow homework files use; a key the sandbox gives up on is
+  retried with a fresh link from Wiadomości, up to three times.
+  (Thanks @Flower7C3 for reporting)
+
 ## 0.3.34
 
 ### Fixed

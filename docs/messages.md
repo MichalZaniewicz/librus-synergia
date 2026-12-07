@@ -150,6 +150,18 @@ homework files). ❓ What `/get` answers while the file isn't ready (a
 redirect to such a link, or something else) hasn't been seen yet; the error
 names the last answer.
 
+✅ **The `downloadLink` can itself be a single-use-key link** (reported by a
+user 2026-12-07, an attachment that Librus's own page downloads fine):
+`{"data": {"status": "ok", "downloadLink":
+"https://sandbox.librus.pl/index.php?action=CSTryToDownload&singleUseKey=<key>"}}`.
+Such a link has no `/get` step: open it, `POST index.php?action=CSCheckKey`
+with the form field `singleUseKey` until the status is `ready`, then
+`GET index.php?action=CSDownload&singleUseKey=<key>` - the flow homework
+files use (see `HomeWorkAssignments` in [Endpoints](endpoints.md#agenda-homework-free-days)). The library takes this route
+whenever the link carries a `singleUseKey` (up to 15 checks), and when the
+sandbox answers `download_failed` it asks Wiadomości for a fresh link, up to
+three times. Which attachments get which kind of link isn't known.
+
 The attachment ids still come from the single-message response, so getting
 them for an **unread** message would mark it read. `Librus.download_attachment`
 does steps 1-3. It only follows an `https://sandbox.librus.pl/...`

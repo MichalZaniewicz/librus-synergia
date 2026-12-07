@@ -431,6 +431,66 @@ async def test_download_message_attachment_never_ready_names_the_last_answer(mon
             assert mocked.get_calls[f"{link}/get"] == 5
 
 
+async def test_download_message_attachment_single_use_key_link(monkeypatch) -> None:
+    """Confirmed by a user (issue #25): the `downloadLink` itself can be a
+    CSTryToDownload link. It goes straight to CSCheckKey - `/get` is never
+    appended to it."""
+    monkeypatch.setattr("librus_synergia.client.asyncio.sleep", _no_sleep)
+    location = f"{SANDBOX_URL}?action=CSTryToDownload&singleUseKey=w9_789_ghi"
+    async with aiohttp.ClientSession() as session:
+        with MockedSession(session) as mocked:
+            mocked.get(
+                f"{MESSAGES_BASE_URL}/attachments/59/messages/99",
+                json_data={"data": {"status": "ok", "downloadLink": location}},
+            )
+            mocked.get(location, text_data="<html>loading</html>")
+            mocked.post_sequence(
+                SANDBOX_URL,
+                {"json_data": {"status": "not_downloaded_yet"}},
+                {"json_data": {"status": "ready"}},
+            )
+            mocked.get(
+                SANDBOX_URL,
+                body=b"%PDF",
+                headers={
+                    "Content-Type": "application/pdf",
+                    "Content-Disposition": 'attachment; filename="Zgoda.pdf"',
+                },
+            )
+            client = LibrusApiClient(session, "1234567u")
+
+            file = await client.async_download_message_attachment("59", "99")
+
+            assert file.filename == "Zgoda.pdf"
+            assert file.content == b"%PDF"
+            assert mocked.get_calls[location] == 1
+            assert mocked.post_calls[SANDBOX_URL] == 2
+            assert f"{location}/get" not in mocked.get_calls
+
+
+async def test_download_message_attachment_failed_key_asks_for_a_new_link(monkeypatch) -> None:
+    """A key the sandbox gives up on: Wiadomości is asked for a fresh link."""
+    monkeypatch.setattr("librus_synergia.client.asyncio.sleep", _no_sleep)
+    location = f"{SANDBOX_URL}?action=CSTryToDownload&singleUseKey=w9_789_ghi"
+    endpoint = f"{MESSAGES_BASE_URL}/attachments/60/messages/99"
+    async with aiohttp.ClientSession() as session:
+        with MockedSession(session) as mocked:
+            mocked.get(endpoint, json_data={"data": {"status": "ok", "downloadLink": location}})
+            mocked.get(location, text_data="<html>loading</html>")
+            mocked.post_sequence(
+                SANDBOX_URL,
+                {"json_data": {"status": "download_failed"}},
+                {"json_data": {"status": "ready"}},
+            )
+            mocked.get(SANDBOX_URL, body=b"%PDF", headers={"Content-Type": "application/pdf"})
+            client = LibrusApiClient(session, "1234567u")
+
+            file = await client.async_download_message_attachment("60", "99")
+
+            assert file.content == b"%PDF"
+            assert mocked.get_calls[endpoint] == 2
+
+
 async def test_download_homework_attachment_getfile_link() -> None:
     link = "https://sandbox.librus.pl/GetFile/HWKEY"
     async with aiohttp.ClientSession() as session:

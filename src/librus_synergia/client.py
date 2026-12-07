@@ -1152,28 +1152,50 @@ class LibrusApiClient:
         `https://sandbox.librus.pl/` link is followed (anything else, or a
         link that isn't a valid URL, is `LibrusUnexpectedResponseError`).
         Gives up with `LibrusConnectionError` after
-        `DOWNLOAD_TIMEOUT_SECONDS`."""
+        `DOWNLOAD_TIMEOUT_SECONDS`.
+
+        CONFIRMED by a user (2026-12-07): the `downloadLink` can also be a
+        `sandbox.librus.pl/index.php?action=CSTryToDownload&singleUseKey=...`
+        link. That one goes straight into the `CSCheckKey` flow (up to 15
+        checks, as for homework files), and a key the sandbox gives up on
+        is retried with a fresh link, up to `_SANDBOX_KEY_ROUNDS` times."""
         name = f"attachment-{attachment_id}"
 
         async def download() -> AttachmentFileData:
-            payload = await self._async_request_url(
-                f"{MESSAGES_BASE_URL}/attachments/{attachment_id}/messages/{message_id}"
-            )
-            data = payload.get("data")
-            link = data.get("downloadLink") if isinstance(data, dict) else None
-            if not isinstance(link, str) or not link:
-                raise LibrusUnexpectedResponseError(
-                    f"No download link for attachment {attachment_id}"
-                )
-            if _link_scheme_and_host(link) != ("https", SANDBOX_DOMAIN):
-                raise LibrusUnexpectedResponseError(
-                    f"Attachment {attachment_id} links outside the sandbox: {link[:200]}"
-                )
-            return await self._async_fetch_sandbox_file(
-                link, name, max_wait_attempts=max_wait_attempts
-            )
+            for round_no in range(_SANDBOX_KEY_ROUNDS):
+                link = await self._async_message_attachment_link(attachment_id, message_id)
+                key = _SINGLE_USE_KEY_RE.search(link)
+                if key is None:
+                    return await self._async_fetch_sandbox_file(
+                        link, name, max_wait_attempts=max_wait_attempts
+                    )
+                try:
+                    return await self._async_fetch_single_use_key_file(
+                        link, key.group(1), name, max_wait_attempts=max(max_wait_attempts, 15)
+                    )
+                except _SandboxKeyFailedError:
+                    if round_no + 1 == _SANDBOX_KEY_ROUNDS:
+                        raise
+                    await asyncio.sleep(2)
+            raise AssertionError("unreachable")
 
         return await _with_download_deadline(download(), name)
+
+    async def _async_message_attachment_link(self, attachment_id: str, message_id: str) -> str:
+        """The sandbox link Wiadomości gives for one attachment (a new one
+        on every call). Only an https sandbox.librus.pl link is accepted."""
+        payload = await self._async_request_url(
+            f"{MESSAGES_BASE_URL}/attachments/{attachment_id}/messages/{message_id}"
+        )
+        data = payload.get("data")
+        link = data.get("downloadLink") if isinstance(data, dict) else None
+        if not isinstance(link, str) or not link:
+            raise LibrusUnexpectedResponseError(f"No download link for attachment {attachment_id}")
+        if _link_scheme_and_host(link) != ("https", SANDBOX_DOMAIN):
+            raise LibrusUnexpectedResponseError(
+                f"Attachment {attachment_id} links outside the sandbox: {link[:200]}"
+            )
+        return link
 
     async def async_download_homework_attachment(
         self, attachment_id: str, *, max_wait_attempts: int = 15
