@@ -198,6 +198,54 @@ This repository is also a [Claude Code](https://code.claude.com/) plugin marketp
 
 Claude picks the skill up when you work with `librus_synergia`, or you can call it with `/librus-synergia:librus-synergia`. To get later improvements, update the marketplace and the plugin from `/plugin`. The skill lives in [`plugins/librus-synergia`](plugins/librus-synergia/skills/librus-synergia/SKILL.md), and CI type-checks its example programs against the library.
 
+## Ask Claude about school (MCP server)
+
+The library comes with an [MCP](https://modelcontextprotocol.io/) server, so Claude Desktop, Claude Code or any other MCP client can read one student's Librus and answer questions like "What tests are coming up next week?", "How is maths going this semester?" or "Which subject has the most absences?". It needs no Home Assistant and no code.
+
+In Claude Desktop, open Settings → Developer → Edit Config and add a server (this uses [uv](https://docs.astral.sh/uv/) to install it on first run):
+
+```json
+{
+  "mcpServers": {
+    "librus": {
+      "command": "uvx",
+      "args": ["--from", "librus-synergia[mcp]", "librus-synergia-mcp"],
+      "env": {
+        "LIBRUS_LOGIN": "1234567",
+        "LIBRUS_PASSWORD": "your Synergia password",
+        "LIBRUS_SESSION_FILE": "~/.librus-session.json"
+      }
+    }
+  }
+}
+```
+
+In Claude Code:
+
+```bash
+claude mcp add librus -e LIBRUS_LOGIN=1234567 -e LIBRUS_PASSWORD='...' \
+  -e LIBRUS_SESSION_FILE=~/.librus-session.json -- uvx --from "librus-synergia[mcp]" librus-synergia-mcp
+```
+
+Or install it yourself with `pip install "librus-synergia[mcp]"` and run `librus-synergia-mcp`.
+
+| Tool | What it answers |
+|---|---|
+| `student` | Name, class, homeroom teacher, register number, school, school year dates |
+| `grades` | Grades per subject (filter by subject, date or semester), weighted averages per semester and year, semester and final grades and their proposals |
+| `other_grades` | Point grades, text grades, descriptive grades |
+| `timetable` | Lessons for up to 28 days, with cancellations, substitutions and free days |
+| `upcoming` | Tests, quizzes, trips and meetings from the agenda, and homework due |
+| `attendance` | Totals, attendance %, breakdown per subject, the absences and latenesses themselves |
+| `behaviour` | Teachers' notes and behaviour grades |
+| `messages` | Recent messages with a preview (inbox, sent, archive, other mailboxes) |
+| `announcements` | School announcements, full text |
+| `lucky_number` | Today's lucky number and whether it's the student's |
+| `lesson_topics` | What was taught, lesson by lesson |
+| `free_days` | Upcoming holidays and days off |
+
+Everything is read only: nothing is sent to Librus, and listing messages or announcements doesn't mark them read. Opening a whole message does mark it read in Librus, so the `read_message` tool is only there when you set `LIBRUS_MCP_OPEN_MESSAGES=1`. One login serves every question; `LIBRUS_SESSION_FILE` keeps it between runs, so Librus sees a known device (the file holds login cookies: keep it private). The password sits in the client's configuration file in plain text, so treat that file like one. For several children, add one server per child under different names.
+
 ## Unofficial Librus API notes
 
 The **[unofficial Librus API notes](https://michalzaniewicz.github.io/librus-synergia/)** (source in [`docs/`](docs/)) describe the private API itself: the login flow, every endpoint's shape, and what each status code really means. Every claim is marked as confirmed against a real account, taken from another client's source, or still unverified. It's language-agnostic, so it's useful even if you're not writing Python.

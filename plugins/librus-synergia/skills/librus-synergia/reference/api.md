@@ -49,6 +49,7 @@ Librus(
 | `standing_timetable()` | `list[StandingLessonData]` - the regular weekly plan |
 | `plan_changes()` | `list[PlanChangeData]` - every cancellation/substitution this school year |
 | `lesson_topics()` | `list[LessonTopicData]` - lessons held, with topics |
+| `lesson_subjects()` | `dict[int, int]` - lesson id -> subject id (the subject of an `AttendanceData` / `HomeworkAssignmentData`, which carry only `lesson_id`) |
 | `agenda()`, `agenda_categories()` | `list[HomeworkEventData]` (terminarz: tests, trips, meetings); `dict[int, str]` |
 | `homework()`, `homework_categories()` | `list[HomeworkAssignmentData]` (zadania domowe); `dict[int, str]` |
 | `free_days()` | `list[FreeDayData]` |

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **MCP server.** `pip install "librus-synergia[mcp]"` adds the
+  `librus-synergia-mcp` command (also `python -m librus_synergia.mcp_server`):
+  Claude Desktop, Claude Code or any other MCP client can read one student's
+  Librus through 12 read-only tools - student, grades (with weighted averages
+  and the semester / final grades and their proposals), other grades,
+  timetable, upcoming tests and homework, attendance, behaviour, messages,
+  announcements, lucky number, lesson topics and free days. Credentials come
+  from `LIBRUS_LOGIN` / `LIBRUS_PASSWORD`; `LIBRUS_SESSION_FILE` keeps the
+  session between runs. Opening a whole message marks it read in Librus, so
+  the `read_message` tool is only offered with `LIBRUS_MCP_OPEN_MESSAGES=1`.
+  Built on the MCP Python SDK 2.x (`mcp>=2.3,<3`).
+- **`Librus.lesson_subjects()`**: lesson id -> subject id, for the subject of
+  an attendance record or a homework assignment.
+
 ## 0.3.35
 
 ### Fixed

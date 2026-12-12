@@ -164,3 +164,13 @@ librus-synergia --watch --state seen.json    # print what's new every 15 min
 
 Add `--session session.json` to reuse the login. Credentials come from
 `LIBRUS_LOGIN` / `LIBRUS_PASSWORD` or a prompt.
+
+## MCP server
+
+`pip install "librus-synergia[mcp]"` adds `librus-synergia-mcp`, a stdio MCP
+server with 12 read-only tools (grades, timetable, upcoming, attendance, ...)
+for Claude Desktop / Claude Code. Same `LIBRUS_LOGIN` / `LIBRUS_PASSWORD`,
+plus `LIBRUS_SESSION_FILE` to keep the session. `read_message` (marks the
+message read) only with `LIBRUS_MCP_OPEN_MESSAGES=1`. To build your own on the
+same tools: `librus_synergia.mcp_server.build_server(get_librus)` returns an
+`MCPServer` (MCP Python SDK 2.x).

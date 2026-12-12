@@ -27,6 +27,7 @@ classifiers = [
 
 [project.scripts]
 librus-synergia = "librus_synergia.cli:main"
+librus-synergia-mcp = "librus_synergia.mcp_server:main"
 
 [project.urls]
 Homepage = "https://github.com/MichalZaniewicz/librus-synergia"
@@ -35,7 +36,8 @@ Issues = "https://github.com/MichalZaniewicz/librus-synergia/issues"
 "Home Assistant integration" = "https://github.com/MichalZaniewicz/ha-librus-synergia"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff", "mypy"]
+mcp = ["mcp>=2.3,<3"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff", "mypy", "mcp>=2.3,<3"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6,<10"]
 
 [tool.hatch.version]

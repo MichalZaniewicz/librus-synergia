@@ -1326,6 +1326,12 @@ class Librus:
 
         return await self._module("BaseTextGrades", load, [])
 
+    async def lesson_subjects(self) -> dict[int, int]:
+        """lesson id -> subject id (`Lessons`): the subject of an attendance
+        record or a homework assignment (both carry only `lesson_id`). Kept
+        for `reference_ttl` with `cache_reference_data`."""
+        return await self._lesson_subjects()
+
     async def _lesson_subjects(self) -> dict[int, int]:
         """lesson id -> subject id (`Lessons`)."""
         return await self._reference(
