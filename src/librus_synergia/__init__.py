@@ -25,7 +25,7 @@ from .exceptions import (
 from .librus import Librus
 from .parsers import parse_grade_value
 
-__version__ = "0.3.35"
+__version__ = "0.3.36"
 
 __all__ = [
     "Librus",

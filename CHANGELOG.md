@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.36
 
 ### Added
 - **MCP server.** `pip install "librus-synergia[mcp]"` adds the
